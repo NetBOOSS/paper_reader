@@ -732,7 +732,7 @@ describe("release-sync-gitee：对着假 Gitee 同步一次", () => {
     expect(result.out).toContain(
       `https://gitee.com/${OWNER}/${REPO}/releases/download/v0.4.5/${WINDOWS_EXE}`,
     );
-    expect(result.out).toContain("校验计划：每个附件上传后匿名回读 sha256");
+    expect(result.out).toContain("校验计划：附件上传后匿名回读 sha256");
     expect(hosts.requests).toEqual([]);
   });
 
@@ -917,6 +917,40 @@ describe("release-sync-gitee：对着假 Gitee 同步一次", () => {
     ]);
     expect(result.code, result.err).toBe(1);
     expect(result.err).toContain("下载不完整：2048 字节，GitHub 记录 2049");
+  });
+
+  it("--manifest-only --no-rewrite：只上传 RustFS 清单，不改写资产地址", async () => {
+    const rustfsManifest = {
+      ...githubManifest(),
+      platforms: {
+        "darwin-aarch64": {
+          signature: "SIGNATURE_BASE64",
+          url: `http://47.116.192.50:8088/downloads/v0.4.5/${TAR}`,
+        },
+      },
+    };
+    writeFileSync(join(work, "latest.json"), `${JSON.stringify(rustfsManifest, null, 2)}\n`);
+    const result = await run([
+      "--tag",
+      "v0.4.5",
+      "--repo",
+      `${OWNER}/${REPO}`,
+      "--api-base",
+      `${base}/api/v5`,
+      "--download-base",
+      base,
+      "--manifest-only",
+      "--no-rewrite",
+      "--manifest",
+      join(work, "latest.json"),
+    ]);
+    expect(result.err).toBe("");
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).toContain("回读校验 1/1 一致");
+    expect(hosts.uploads).toEqual([{ release: "v0.4.5", name: "latest.json" }]);
+    expect(hosts.attachment("v0.4.5", "latest.json")?.data.toString("utf8")).toContain(
+      "http://47.116.192.50:8088/downloads/v0.4.5/",
+    );
   });
 });
 

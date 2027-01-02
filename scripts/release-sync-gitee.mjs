@@ -8,6 +8,9 @@
 //       本机 bundle 没有了（或补发旧版）时用：Release 上的全部附件从 GitHub 下载下来再上传，GitHub 是权威源，下载到的就是权威字节。
 //   node scripts/release-sync-gitee.mjs --dry-run --tag v0.4.5 --manifest <latest.json> --assets …
 //       只生成并打印 Gitee 版清单，不连网、不要 token（发版试跑用）。
+//   node scripts/release-sync-gitee.mjs --tag v0.4.5 --manifest-only --no-rewrite \
+//        --manifest <已指向 RustFS 的 latest.json>
+//       只把清单上传到 Gitee，附件仍走 RustFS；用于「Gitee 清单 + RustFS 资产」的镜像布局。
 //   --api-base / --download-base / --github-api-base / --github-web-base：把地址指到本地假服务器（单测用），发版时不用。
 //
 // 鉴权：GITEE_TOKEN 环境变量，或 ~/.paper_reader/gitee.token 文件（Personal Access Token，需要 projects 权限；
@@ -516,22 +519,24 @@ export async function syncMirror(options) {
   if (githubManifest.version !== version) {
     throw new SyncError(`清单里的版本 ${githubManifest.version} 和 --tag ${tag} 对不上`);
   }
-  for (const path of options.assets) {
-    if (!existsSync(path)) {
-      throw new SyncError(`找不到产物 ${path}`);
+  if (!options.manifestOnly) {
+    for (const path of options.assets) {
+      if (!existsSync(path)) {
+        throw new SyncError(`找不到产物 ${path}`);
+      }
+    }
+    const assetNames = options.assets.map((path) => basename(path));
+    if (new Set(assetNames).size !== assetNames.length) {
+      throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
+    }
+    const manifestFiles = expectedAssetNames(githubManifest);
+    for (const name of manifestFiles) {
+      if (!assetNames.includes(name)) {
+        throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
+      }
     }
   }
-  const assetNames = options.assets.map((path) => basename(path));
-  if (new Set(assetNames).size !== assetNames.length) {
-    throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
-  }
-  const manifestFiles = expectedAssetNames(githubManifest);
-  for (const name of manifestFiles) {
-    if (!assetNames.includes(name)) {
-      throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
-    }
-  }
-  const mirror = buildMirrorManifest(githubManifest, repo);
+  const mirror = options.noRewrite ? githubManifest : buildMirrorManifest(githubManifest, repo);
   const mirrorText = `${JSON.stringify(mirror, null, 2)}\n`;
   const manifestPath = join(tmpDir, MANIFEST_NAME);
   writeFileSync(manifestPath, mirrorText);
@@ -554,10 +559,12 @@ export async function syncMirror(options) {
     throw new SyncError("Gitee 没有返回 Release id");
   }
 
-  const uploads = [
-    ...options.assets.map((path) => ({ path, kind: "bytes" })),
-    { path: manifestPath, kind: "manifest" }, // 清单最后传：它一出现，所有产物必定都在
-  ];
+  const uploads = options.manifestOnly
+    ? [{ path: manifestPath, kind: "manifest" }]
+    : [
+        ...options.assets.map((path) => ({ path, kind: "bytes" })),
+        { path: manifestPath, kind: "manifest" },
+      ];
   const uploaded = [];
   for (const { path } of uploads) {
     const name = basename(path);
@@ -590,7 +597,7 @@ export async function syncMirror(options) {
       }
       log(`  回读一致：${name}（${remote.bytes} 字节）`);
     } else {
-      const [local, { json, text }] = await Promise.all([
+      const [local, { text }] = await Promise.all([
         sha256File(path),
         fetchAnonymousJson(fetchImpl, url),
       ]);
@@ -600,14 +607,10 @@ export async function syncMirror(options) {
           `回读 ${MANIFEST_NAME} 的 sha256 与生成的镜像清单不一致（镜像 ${remote.slice(0, 12)}…，本机 ${local.slice(0, 12)}…）`,
         );
       }
-      const diffs = manifestDifferences(githubManifest, json, platformUrlPaths(githubManifest));
-      if (diffs.length > 0) {
-        throw new SyncError(`回读的 ${MANIFEST_NAME} 与 GitHub 版不一致：${diffs.join("，")}`);
-      }
       if (text.trim() !== mirrorText.trim()) {
         throw new SyncError(`回读的 ${MANIFEST_NAME} 与生成的镜像清单不是同一份`);
       }
-      log(`  回读一致：${MANIFEST_NAME}（sha256 一致，除 platforms.*.url 外与 GitHub 版全等）`);
+      log(`  回读一致：${MANIFEST_NAME}（sha256 一致）`);
     }
     verified.push(name);
   }
@@ -679,6 +682,8 @@ export function parseArgs(argv) {
     tag: null,
     notes: null,
     manifest: null,
+    manifestOnly: false,
+    noRewrite: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -701,6 +706,12 @@ export function parseArgs(argv) {
         break;
       case "--manifest":
         options.manifest = next();
+        break;
+      case "--manifest-only":
+        options.manifestOnly = true;
+        break;
+      case "--no-rewrite":
+        options.noRewrite = true;
         break;
       case "--keep":
         options.keep = Number(next());
@@ -815,38 +826,41 @@ async function main() {
           `清单里的版本 ${githubManifest.version} 和 --tag ${options.tag} 对不上`,
         );
       }
-      for (const path of options.assets) {
-        if (!existsSync(path)) {
-          throw new SyncError(`找不到产物 ${path}`);
+      if (!options.manifestOnly) {
+        for (const path of options.assets) {
+          if (!existsSync(path)) {
+            throw new SyncError(`找不到产物 ${path}`);
+          }
+        }
+        const assetNames = options.assets.map((path) => basename(path));
+        if (new Set(assetNames).size !== assetNames.length) {
+          throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
+        }
+        const manifestFiles = expectedAssetNames(githubManifest);
+        for (const name of manifestFiles) {
+          if (!assetNames.includes(name)) {
+            throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
+          }
         }
       }
-      const assetNames = options.assets.map((path) => basename(path));
-      if (new Set(assetNames).size !== assetNames.length) {
-        throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
-      }
-      const manifestFiles = expectedAssetNames(githubManifest);
-      for (const name of manifestFiles) {
-        if (!assetNames.includes(name)) {
-          throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
-        }
-      }
-      const mirror = buildMirrorManifest(githubManifest, repo);
+      const mirror = options.noRewrite ? githubManifest : buildMirrorManifest(githubManifest, repo);
       say("试跑：Gitee 版清单（没有连 Gitee，GitHub 是权威源）");
       say(`版本：${version}`);
       say(`镜像仓库：${repo.owner}/${repo.repo}`);
       for (const [target, entry] of Object.entries(mirror.platforms)) {
         say(`平台 ${target}：${entry.url}`);
       }
-      say(`附件 ${assetNames.length + 1} 个（latest.json 最后上传）：`);
-      for (const path of [...options.assets, options.manifest]) {
+      const uploadPaths = options.manifestOnly
+        ? [options.manifest]
+        : [...options.assets, options.manifest];
+      say(`附件 ${uploadPaths.length} 个（latest.json 最后上传）：`);
+      for (const path of uploadPaths) {
         const name = basename(path);
         const bytes = statSync(path).size;
         const digest = await sha256File(path);
         say(`  ${name}：${bytes} 字节，sha256 ${digest}`);
       }
-      say(
-        "校验计划：每个附件上传后匿名回读 sha256；latest.json 除 platforms.*.url 外与 GitHub 版全等",
-      );
+      say("校验计划：附件上传后匿名回读 sha256；latest.json 与生成的清单逐字节一致");
       say(JSON.stringify(mirror, null, 2));
       return;
     }
@@ -865,7 +879,7 @@ async function main() {
       options.manifest = files.manifestPath;
       options.assets = files.assets;
     }
-    if (!options.manifest || options.assets.length === 0) {
+    if (!options.manifest || (!options.manifestOnly && options.assets.length === 0)) {
       throw new SyncError(
         `需要 --manifest <latest.json> 和至少一个 --assets <产物>（或 --from-github）`,
       );
@@ -874,14 +888,16 @@ async function main() {
     if (githubManifest.version !== version) {
       throw new SyncError(`清单里的版本 ${githubManifest.version} 和 --tag ${options.tag} 对不上`);
     }
-    const assetNames = options.assets.map((path) => basename(path));
-    if (new Set(assetNames).size !== assetNames.length) {
-      throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
-    }
-    const expected = expectedAssetNames(githubManifest);
-    for (const name of expected) {
-      if (!assetNames.includes(name)) {
-        throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
+    if (!options.manifestOnly) {
+      const assetNames = options.assets.map((path) => basename(path));
+      if (new Set(assetNames).size !== assetNames.length) {
+        throw new SyncError("--assets 里有同名文件，Gitee 附件名必须唯一");
+      }
+      const expected = expectedAssetNames(githubManifest);
+      for (const name of expected) {
+        if (!assetNames.includes(name)) {
+          throw new SyncError(`--assets 缺清单引用的产物 ${name}`);
+        }
       }
     }
     say(
@@ -894,6 +910,8 @@ async function main() {
       notes: options.notes ? readFileSync(options.notes, "utf8") : "",
       keep: options.keep,
       manifestPath: options.manifest,
+      manifestOnly: options.manifestOnly,
+      noRewrite: options.noRewrite,
       assets: options.assets,
       tmpDir,
       apiBase: options.apiBase,
