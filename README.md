@@ -1,79 +1,169 @@
-# OpenResearch（文献阅读器）
+<div align="center">
+  <img src="src/assets/logo.png" width="128" alt="OpenResearch Logo" />
+  <h1>OpenResearch</h1>
+  <p>本地优先的中文文献精读与科研助手</p>
+</div>
 
-> 构建产物为 `OpenResearch.app` / `OpenResearch_<版本>_aarch64.dmg`；应用内部数据目录沿用 `com.netboss.paper-reader`（历史原因，避免数据迁移）。
+OpenResearch 是一款面向科研用户的桌面文献阅读器。它把 PDF 精读、排版保真翻译、章节脉络、知识图谱、文献库和科研助手放进同一个窗口，适合从日常读论文到系统性综述。当前基线已完成新 Logo 替换，下方截图来自新 Logo 后的真实 macOS 窗口。
 
-一款 macOS 桌面文献阅读与 AI 科研助手。支持 PDF 精读、划选翻译、全文排版保真翻译、笔记锚定、全文检索，以及内置的科研助手（联网学术检索、研究现状扫描、文档级 / 软件级上下文作用域）。
+## 界面预览
 
-> 桌面应用（Tauri 2 · Rust · Vue 3 / TypeScript），内置 pi（pi-agent-core）驱动的科研助手，支持接入 DeepSeek / 智谱 / Moonshot Kimi / 阿里通义 / SiliconFlow / OpenRouter 等任意 OpenAI 兼容供应商。
+|                                          新 Logo 主窗口                                          |                                  排版保真翻译                                  |                                                  脉络与要点                                                  |
+| :----------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------: |
+| ![新 Logo 后的 macOS 主窗口](docs/reports/assets/logo-replacement/macos-window-dock-sidebar.png) | ![原文与译文并排同步阅读](docs/reports/assets/p3r5b-b1-side-by-side-light.png) | ![章节脉络、要点与术语](docs/reports/assets/v047-knowledge-manual-extract/window-05-outline-digest-done.png) |
 
-## 功能
+|                              知识图谱                               |                               科研助手                               |                                  文献库                                  |
+| :-----------------------------------------------------------------: | :------------------------------------------------------------------: | :----------------------------------------------------------------------: |
+| ![知识图谱与三元组详情](docs/reports/assets/v04r2-detail-2d-01.png) | ![科研助手与内置技能](docs/reports/assets/ars-launcher-selected.jpg) | ![文献库与全文检索](docs/reports/assets/p3r4-final-03-library-light.jpg) |
 
-- **PDF 阅读**：单页 / 双页 / 连续滚动，书签与进度记忆（书签中文名取自译文目录，并排阅读时书签浮层中文为主、英文小字副行；点条目跳转后浮层保持打开，手动收起），文字层选中与右键菜单（翻译 / 解释 / 问 AI / 加备注 / 加底色），文档内关键词搜索。
-- **划选翻译**：右键即译，浮卡显示原文对照，可固定成侧栏逐条堆叠；复用整篇翻译的段落缓存。
-- **全文翻译（排版保真）**：左原文、右译文并排同步翻页；图表、公式、表格留在原位；译文按原版面覆盖，超长折叠展开；表格不译、题注照常译；公式隔断的句子自动拼接，公式与脚注编号保持原式；译文与原文句级对齐——在译文里选句，原文只染对应范围（底色、备注跟句走）；译文标题与原文标题保持同一阅读行，译文可「重新翻译」；整篇翻译先弹确认（页数 / 词数 / 预计耗时，已译时提醒覆盖），翻译中可取消并保留已译页；工具条可「收起原文」让译文全宽阅读（再点恢复，比例与阅读位置不丢）。
-- **备注**：文字锚与位置图钉两种；与底色独立；可从预设色板选色（图钉 / 锚点标记与列表圆点同步着色）；备注记录添加侧（原文 / 译文），列表可搜索、按侧筛选、一键跳页。
-- **文献库**：目录（访达式分栏浏览）、目录导入（工具条 / 目录行按钮 / 右键菜单 / 拖到目录节点共用同一条 `import_pdfs` 管线，逐文件进度可停止、非 PDF 先拒、魔数校验、重复项可移动到本目录）、SHA-256 查重、全文检索（FTS5 逐字 bigram，中英文皆可）、页级文本缓存（未读过的文献也能搜、能读）。
-- **科研大脑（知识图谱）**：
-  - 文档级：打开文献后右侧工具箱「知识」标签页——本文子图（2D 小图 / 2D 全屏）、三元组列表（筛选 / 排序 / 跳出处 / 就地编辑 / 删除）、抽取状态条；**默认不自动抽取**（v0.4.7）：状态条点「立即抽取」才跑（脉络里还没生成的要点一并生成），重新抽取按篇替换上一轮（编辑过的三元组保留，标「已编辑」）；
-  - 脉络页：「知识」标签页内切换「脉络」形态——节一张卡（当前节带卡面、边框与左缘强调条，跟随阅读线切换），每节展开摘要与要点（带出处、防杜撰，每节至多 8 条、第 6 条起折叠进「展开更多」；**默认不自动生成**——对这一篇点「立即抽取」才生成，设置页「自动生成要点」可打开后台自动生成）、中英双语术语、使用的数据集与实验结果（「数据与结果」区块）、关系分组（默认折叠一行）；点节名页码 / 要点 / 术语 / 关系落到正文：蓝框框住命中文字块、底色只染那一句（跨行一行一个矩形、multiply；要点 / 数据 / 结果只认到来源段、段头盖不住整段时只画框），跟着滚动 / 缩放 / 翻页走、保持到下一次跳转 / 点空白 / Esc，只认到段或到页时如实标「定位到段」「定位到页」，找不到提示「未找到出处」；
-  - 软件级：左栏「科研大脑」按钮打开全库 2D 力导向图（节点圆半径按度数缩放、按实体类型着色带图例，搜索点亮邻域、双语标签；滚轮缩放、拖拽平移、点节点开知识详情面板、点边看谓词、「在图谱中聚焦」居中放大邻域；抽取总览与失败重抽）；
-  - 抽取队列：**默认不自动抽取**（v0.4.7）——在知识页 / 脉络页点「立即抽取」的篇才进队列逐篇抽取（DeepSeek 等 OpenAI 兼容供应商），内容指纹增量去重；设置页打开「自动抽取新文献」后导入和打开过的文献才自动排队，可暂停 / 关闭；失败重抽全部、补中文译名照旧；
-  - 中文译名：英文实体在三元组列表、2D 图的标签与悬停卡片里带中文译名（「Name · 译名」）；存量实体在设置页「补中文译名」一键回填（后台逐批、可暂停、已有译名不覆盖），带「已完成 / 总数」进度；同一批两次都翻不出译名的名字保留原文、不再卡住进度。
-  - 助手联动：科研助手可用 get_knowledge_graph 只读工具查作用域内的图谱（摘要或按实体查关系，带出处），文档级 / 软件级两档作用域强制。
-- **科研助手**：
-  - 作用域——阅读时默认文档级（当前文档没有会话时保持空态），可切换软件级；桥层强制越权拦截并审计；
-  - 内置科研技能包：论文写作与修改、论文评审、全流程科研管线、深度研究、系统综述筛选。技能随应用资源分发，AI 助手面板可点选；助手按需读取 `SKILL.md` 与参考文件，不依赖本机的 `~/.claude`；
-  - 工具：检索文献库、读原文（带页码出处）、读笔记、写笔记（确认制）、学术检索（arXiv / Semantic Scholar / OpenAlex）、文献导入；
-  - 研究现状扫描：五段式报告（背景 / 主流方法 / 最新进展 / 开放问题 / 建议阅读），建议文献一键入库；
-  - 四级权限：请求批准 / 接受编辑 / 替我批准 / 完全访问；
-  - 聊天视图：发送即进入全屏对话（科研对话会话从右侧 AI 助手打开），支持发送图片（vision 供应商）；AI 助手技能名在窄栏折行完整展示，历史会话默认折叠（展开/收起的选择会记住）。
-- **多供应商**：内置预设一键添加，只需填 APIKEY；测试连接；任意一家设为「当前使用」，科研助手与翻译共用。
-- **双主题**：深色 / 浅色 / 跟随系统。
-- **软件内更新**：签名更新包 + GitHub Releases，启动自动检查、手动安装。
-- **项目仓库**：设置页展示 GitHub 与 Gitee 地址，可复制，点击用系统浏览器打开。
+## 核心功能
 
-## 技术栈与结构
+- **PDF 精读**：单页 / 双页 / 连续滚动、书签、进度记忆、全文检索、备注与高亮。
+- **排版保真翻译**：左原文右译文同步翻页，图表、公式、表格保持原位；支持句级对齐与划选翻译。
+- **脉络与图谱**：按章节生成摘要、要点、双语术语和数据结果；支持 2D / 3D 图谱、三元组编辑与出处跳转。
+- **科研助手**：内置学术技能包，支持文档级 / 软件级作用域、学术检索、研究现状扫描和文献导入。
+- **文献库**：目录导入、SHA-256 去重、FTS5 全文检索、页级文本缓存，未读过的文献也能搜索。
+- **本地优先**：PDF、笔记、图谱、翻译缓存与会话保存在本机 SQLite；只有你配置的模型供应商和学术检索会联网。
 
-| 层       | 技术                                                                            |
-| -------- | ------------------------------------------------------------------------------- |
-| 桌面壳   | Tauri 2（Rust）                                                                 |
-| 数据     | SQLite（rusqlite，编号幂等迁移 0001–0019）                                      |
-| 前端     | Vue 3 + TypeScript，pdf.js 渲染与文本层                                         |
-| 科研助手 | pi-agent-core（Node sidecar，SEA 单文件打包）+ 本地工具桥（Unix socket + 审计） |
-| 科研技能 | Academic Research Skills（5 个 Agent Skill + 参考材料，随 Tauri 资源打包）      |
-| 翻译     | 供应商 API 直连 + 按内容指纹的段落缓存                                          |
-| 更新     | tauri-plugin-updater + minisign 签名                                            |
+## 下载安装
 
-关键设计文档见 `docs/design/`（二期 Agent 架构等），各阶段验收报告与真机点检单见 `docs/reports/`。
+|        平台         |                            GitHub Release                            |                        Gitee Release                        |
+| :-----------------: | :------------------------------------------------------------------: | :---------------------------------------------------------: |
+| macOS Apple Silicon | [最新版本](https://github.com/NetBOOSS/OpenResearch/releases/latest) | [国内镜像](https://gitee.com/netboss/OpenResearch/releases) |
+|     Windows x64     | [最新版本](https://github.com/NetBOOSS/OpenResearch/releases/latest) | [国内镜像](https://gitee.com/netboss/OpenResearch/releases) |
 
-## 构建与运行
+安装说明：
+
+1. macOS 下载 DMG 后拖入「应用程序」；若系统提示“已损坏”，执行 `xattr -cr /Applications/OpenResearch.app`。
+2. Windows 下载 NSIS 安装包后直接运行，默认安装到当前用户目录。
+3. 应用内更新优先访问 Gitee 镜像，失败时自动回退 GitHub；两边产物字节一致。
+
+## 快速上手
+
+1. 打开应用，在设置里添加任意 OpenAI 兼容供应商，填入 API Key 并测试连接。
+2. 在文献库点击「+」导入 PDF，或直接把文件 / 目录拖进窗口。
+3. 打开文献后，使用顶部工具栏切换阅读模式，右键选中文本即可翻译、解释、问 AI 或加备注。
+4. 在右侧「知识」面板切换「脉络」或「图谱」，按需点击「立即抽取」生成章节要点和三元组。
+5. 在「AI 助手」选择技能或直接提问；需要跨文献综合时，把作用域切到软件级。
+
+## 架构设计
+
+```mermaid
+flowchart TB
+  subgraph UI[Vue 前端]
+    Reader[阅读与翻译]
+    Brain[脉络与图谱]
+    Assistant[科研助手]
+    Library[文献库]
+  end
+
+  subgraph Shell[Tauri 2 壳]
+    Window[窗口与事件]
+    Updater[更新与资源]
+  end
+
+  subgraph Core[Rust 后端]
+    Commands[命令层]
+    Services[翻译 / 图谱 / 导入 / 检索]
+  end
+
+  subgraph Runtime[执行层]
+    MinerU[内置 MinerU CPU 解析]
+    Sidecar[pi-agent-core Node sidecar]
+    Bridge[本地工具桥]
+  end
+
+  subgraph Storage[数据层]
+    SQLite[(SQLite)]
+    Files[(PDF 与缓存)]
+  end
+
+  UI -->|Tauri invoke| Shell
+  Shell --> Core
+  Core --> MinerU
+  Core --> Sidecar
+  Sidecar --> Bridge
+  Bridge --> SQLite
+  Core --> SQLite
+  Core --> Files
+  Core -->|OpenAI 兼容| Providers[模型供应商]
+  Bridge -->|arXiv / Semantic Scholar / OpenAlex| Academic[学术检索]
+  Updater -->|Gitee / GitHub| Release[Release 与更新]
+```
+
+### 模块划分
+
+- `src/`：Vue 3 + TypeScript 前端，包含阅读器、翻译视图、知识面板、助手面板和文献库。
+- `src-tauri/`：Tauri 壳、Rust 后端、SQLite 迁移、命令层和领域服务。
+- `sidecar/`：pi-agent-core Node sidecar，负责 Agent 循环与工具调用。
+- `src-tauri/resources/mineru/`：内置 MinerU CPU 解析、便携 Python 和 ONNX 模型。
+- `docs/`：设计文档、验收报告和发布记录。
+- `scripts/`：构建、打包、Release 与 Gitee 镜像同步脚本。
+
+### 数据流
+
+1. 前端通过 Tauri invoke 调用 Rust 命令，不直接访问数据库或本地文件。
+2. Rust 后端调度 MinerU、sidecar、翻译和图谱抽取，并统一管理权限与审计。
+3. sidecar 通过本地工具桥访问文献库、笔记、图谱和学术检索，操作前需要用户确认。
+4. 解析结果、翻译缓存、三元组、笔记和会话写入 SQLite；PDF 原文和页级缓存保存在本机。
+5. 更新器先访问 Gitee 镜像，再回退 GitHub；签名校验失败会拒绝安装。
+
+## 技术栈
+
+| 层     | 技术                                                |
+| :----- | :-------------------------------------------------- |
+| 桌面壳 | Tauri 2                                             |
+| 前端   | Vue 3、TypeScript、pdf.js                           |
+| 后端   | Rust 2024、rusqlite、FTS5                           |
+| Agent  | pi-agent-core、Node SEA sidecar、本地工具桥         |
+| 解析   | MinerU 4.5 CPU、ONNX、便携 Python                   |
+| 数据   | SQLite、本地 PDF、内容指纹缓存                      |
+| 更新   | tauri-plugin-updater、minisign、GitHub / Gitee 双源 |
+
+## 目录结构
+
+```text
+.
+├── docs/                       # 设计、验收、发布记录
+├── scripts/                    # 构建、打包、Release、镜像同步
+├── sidecar/                    # pi-agent-core Node sidecar
+├── src/                        # Vue 前端
+├── src-tauri/                  # Rust 后端与 Tauri 壳
+│   ├── resources/mineru/       # 内置 MinerU runtime 与模型
+│   └── src/                    # 命令层与领域服务
+└── package.json
+```
+
+## 开发构建
+
+前置：Node 26+、Rust stable、pnpm、uv；首次构建会自动下载并校验 MinerU runtime 和模型包。
 
 ```sh
 pnpm install
-pnpm tauri dev     # 开发
-pnpm tauri build   # 出 .app / DMG（release）
+pnpm tauri dev     # 本地开发
+pnpm tauri build   # macOS .app / DMG，Windows NSIS
+pnpm verify        # 格式、lint、类型、单测、clippy
 ```
 
-前置：Node（nvm 建议）、Rust（cargo）、macOS。科研助手需要 Node sidecar，构建脚本会自动打包；无 sidecar 时助手自动降级为供应商 API 直连。
-
-## 首次打开（macOS）
-
-应用未做 Apple 公证（无开发者证书）。从浏览器下载 DMG 安装后，macOS 可能提示「已损坏，无法打开」——不是文件坏了，是下载隔离标记。在终端执行一条命令解锁即可：
+如果要单独重建 MinerU 资源：
 
 ```sh
-xattr -cr /Applications/OpenResearch.app
+pnpm mineru:package -- --ensure
 ```
 
-从应用内「检查更新」升级不受此影响。
+如果要打包 sidecar：
 
-## 发版与更新
+```sh
+pnpm sidecar:build
+```
 
-`scripts/release.sh <version>` 一条龙：升版本号 → 全量门禁 → 打包签名 → 生成 `latest.json` → 建 GitHub Release → 同步 Gitee 镜像。签名私钥在本机 `~/.paper_reader/`（不入库）。更新端点先问 Gitee 镜像（国内快），拿不到再回退 GitHub；GitHub 是唯一权威源。
+## 路线图
 
-**Gitee 镜像（更新下载加速）。** `scripts/release-sync-gitee.mjs` 在 GitHub Release 发出后把 `latest.json`、`.app.tar.gz`、`.sig`、DMG 上传到 `gitee.com/netboss/OpenResearch`，再走匿名直链回读校验：三个二进制逐字节一致，清单只有 `platforms.*.url` 指向 Gitee、其余字段与 GitHub 版全等；只保留最近 3 个 Release。鉴权用 Personal Access Token（`projects` 权限）：`GITEE_TOKEN` 环境变量，或 `~/.paper_reader/gitee.token`。同步失败时发版脚本非零退出并打印补发命令，GitHub 不受影响；`GITEE_SYNC=0` 显式跳过。补发或背书旧版：`node scripts/release-sync-gitee.mjs --tag v0.4.4 --from-github`（从 GitHub 拉权威产物，不依赖本机 bundle）。设计与校验记录见 `docs/design/更新下载加速-Gitee镜像.md`。
+- 稳定 macOS 与 Windows 双平台发布、更新和回退链路。
+- 优化 MinerU 首次解压、磁盘占用和失败回退体验。
+- 加强知识图谱与科研助手的作用域联动、技能扩展和翻译质量。
+- 持续补充中文文献、扫描件和复杂表格的解析能力。
 
-**更新埋点。** 每次检查 / 安装在应用数据目录的 `updater-log.jsonl` 记一行（来源 Gitee / GitHub、用时、字节数、成败）；只在本机，不上传。设置页「复制诊断信息」把最近 50 条汇总后复制（更新成功率 ≥ 95%、镜像命中率 ≥ 70% 两条判定线；install 事件不足 30 条只报 `insufficient-sample`）。
-
-## License
+## 许可
 
 [MIT](LICENSE)
