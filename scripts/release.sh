@@ -6,6 +6,7 @@
 #   RELEASE_DRY_RUN=1 scripts/release.sh 0.2.0   走到生成清单为止：不提交、不推送、不发版，版本号改回原样
 #   RELEASE_SKIP_TESTS=1 scripts/release.sh …    跳过门禁（风险自负）
 #   GITEE_SYNC=0 scripts/release.sh …            不同步 Gitee 镜像（会大声提醒；镜像落后时更新器自动回退 GitHub）
+#   RUSTFS_SYNC=0 scripts/release.sh …           不同步 RustFS 资产镜像（会大声提醒）
 #
 # 签名私钥默认在 ~/.paper_reader/updater.key，不进仓库。丢了它，已经装出去的版本就再也收不到更新。
 # Gitee 的 Personal Access Token：GITEE_TOKEN 环境变量，或 ~/.paper_reader/gitee.token（projects 权限，同样不进仓库）。
@@ -17,6 +18,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 
 readonly HELPERS=scripts/release-helpers.mjs
 readonly GITEE_SYNC_SCRIPT=scripts/release-sync-gitee.mjs
+readonly RUSTFS_SYNC_SCRIPT=scripts/release-sync-rustfs.mjs
 readonly REPO=NetBOOSS/OpenResearch
 readonly GITEE_REPO=netboss/OpenResearch
 readonly BUNDLE=src-tauri/target/release/bundle
@@ -39,6 +41,7 @@ usage() {
   echo "      RELEASE_DRY_RUN=1 scripts/release.sh <version>    试跑：不提交、不推送、不发版"
   echo "      RELEASE_SKIP_TESTS=1 scripts/release.sh <version>  跳过门禁（风险自负）"
   echo "      GITEE_SYNC=0 scripts/release.sh <version>          不同步 Gitee 镜像（会大声提醒）"
+  echo "      RUSTFS_SYNC=0 scripts/release.sh <version>         不同步 RustFS 资产镜像（会大声提醒）"
 }
 
 case "$VERSION" in
@@ -212,15 +215,27 @@ fi
 
 say "Release 附件"
 gh release view "v$VERSION" --repo "$REPO" --json assets --jq '.assets[].name'
+
+if [ "${RUSTFS_SYNC:-1}" = "0" ]; then
+  say "⚠ 没有同步 RustFS 资产镜像（RUSTFS_SYNC=0）：Gitee 清单会继续指向 GitHub 直链。"
+  say "  补发：RUSTFS_SSH_KEY=<私钥路径> node $RUSTFS_SYNC_SCRIPT --tag v$VERSION --from-github"
+else
+  say "同步 RustFS 资产镜像（本地 Mac 执行，SSH 私钥不进仓库）"
+  RUSTFS_SSH_KEY="${RUSTFS_SSH_KEY:-$HOME/.ssh/id_rsa}" \
+    node "$RUSTFS_SYNC_SCRIPT" --tag "v$VERSION" --from-github \
+    --manifest-out "$BUNDLE/latest-rustfs.json" \
+    || die "GitHub Release 已经发出，但 RustFS 资产镜像没有同步成功（GitHub 不受影响）。补发：RUSTFS_SSH_KEY=<私钥路径> node $RUSTFS_SYNC_SCRIPT --tag v$VERSION --from-github"
+fi
+
 # Gitee 镜像：GitHub 发完之后才同步，同步失败不可能污染 GitHub。失败必须大声（非零退出 + 补发命令）。
 if [ "${GITEE_SYNC:-1}" = "0" ]; then
-  say "⚠ 没有同步 Gitee 镜像（GITEE_SYNC=0）：镜像落后于 GitHub，更新器会回退到 GitHub 直拉。"
-  say "  补发：node $GITEE_SYNC_SCRIPT --tag v$VERSION --repo $GITEE_REPO --from-github"
+  say "⚠ 没有同步 Gitee 清单（GITEE_SYNC=0）：镜像落后于 GitHub，更新器会回退到 GitHub 直拉。"
+  say "  补发：node $GITEE_SYNC_SCRIPT --tag v$VERSION --repo $GITEE_REPO --manifest-only --no-rewrite --manifest $BUNDLE/latest-rustfs.json"
 else
-  say "同步 Gitee 镜像（GitHub 是权威源，这一步只写 Gitee）"
+  say "同步 Gitee 清单（GitHub 是权威源，这一步只写 Gitee）"
   node "$GITEE_SYNC_SCRIPT" --tag "v$VERSION" --repo "$GITEE_REPO" --notes "$NOTES" \
-    --manifest "$LATEST" --assets "$APP_TAR" "$APP_SIG" "$DMG" --keep "${GITEE_KEEP:-3}" \
-    || die "GitHub Release 已经发出，但 Gitee 镜像没有同步成功（GitHub 不受影响）。补发：node $GITEE_SYNC_SCRIPT --tag v$VERSION --repo $GITEE_REPO --from-github"
+    --manifest-only --no-rewrite --manifest "$BUNDLE/latest-rustfs.json" --keep "${GITEE_KEEP:-3}" \
+    || die "GitHub Release 已经发出，但 Gitee 清单没有同步成功（GitHub 不受影响）。补发：node $GITEE_SYNC_SCRIPT --tag v$VERSION --repo $GITEE_REPO --manifest-only --no-rewrite --manifest $BUNDLE/latest-rustfs.json"
 fi
 VISIBILITY=$(gh repo view "$REPO" --json visibility --jq .visibility 2>/dev/null || echo UNKNOWN)
 if [ "$VISIBILITY" = "PRIVATE" ]; then

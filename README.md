@@ -36,7 +36,7 @@ OpenResearch 是一款面向科研用户的桌面文献阅读器。它把 PDF �
 
 1. macOS 下载 DMG 后拖入「应用程序」；若系统提示“已损坏”，执行 `xattr -cr /Applications/OpenResearch.app`。
 2. Windows 下载 NSIS 安装包后直接运行，默认安装到当前用户目录。
-3. 应用内更新优先访问 Gitee 镜像，失败时自动回退 GitHub；两边产物字节一致。
+3. 应用内更新优先访问 Gitee 清单，资产从 RustFS 镜像下载；失败时自动回退 GitHub 权威源。
 
 ## 快速上手
 
@@ -98,7 +98,7 @@ flowchart TB
 - `sidecar/`：pi-agent-core Node sidecar，负责 Agent 循环与工具调用。
 - `src-tauri/resources/mineru/`：内置 MinerU CPU 解析、便携 Python 和 ONNX 模型。
 - `docs/`：设计文档、验收报告和发布记录。
-- `scripts/`：构建、打包、Release 与 Gitee 镜像同步脚本。
+- `scripts/`：构建、打包、Release、RustFS 资产镜像与 Gitee 清单同步脚本。
 
 ### 数据流
 
@@ -106,7 +106,7 @@ flowchart TB
 2. Rust 后端调度 MinerU、sidecar、翻译和图谱抽取，并统一管理权限与审计。
 3. sidecar 通过本地工具桥访问文献库、笔记、图谱和学术检索，操作前需要用户确认。
 4. 解析结果、翻译缓存、三元组、笔记和会话写入 SQLite；PDF 原文和页级缓存保存在本机。
-5. 更新器先访问 Gitee 镜像，再回退 GitHub；签名校验失败会拒绝安装。
+5. 更新器先访问 Gitee 清单，资产优先走 RustFS 镜像，失败时回退 GitHub；签名校验失败会拒绝安装。
 
 ## 技术栈
 
@@ -159,9 +159,9 @@ pnpm sidecar:build
 
 ## 发版与更新
 
-`scripts/release.sh <version>` 一条龙：升版本号 → 全量门禁 → 打包签名 → 生成 `latest.json` → 建 GitHub Release → 同步 Gitee 镜像。GitHub 是唯一权威源，更新端点先访问 Gitee 镜像，失败时回退 GitHub。Actions 按 MinerU 依赖与平台 triple 精确缓存 bundle；版本和打包输入不变时直接复用上次归档，只做 manifest、平台和 SHA-256 校验。
+`scripts/release.sh <version>` 一条龙：升版本号 → 全量门禁 → 打包签名 → 生成 `latest.json` → 建 GitHub Release → 同步 RustFS 资产镜像 → 同步 Gitee 清单。GitHub 是唯一权威源，更新端点先访问 Gitee 清单，资产优先走 RustFS，失败时回退 GitHub。Actions 按 MinerU 依赖与平台 triple 精确缓存 bundle；版本和打包输入不变时直接复用上次归档，只做 manifest、平台和 SHA-256 校验。
 
-**Gitee 镜像（更新下载加速）。** `scripts/release-sync-gitee.mjs` 从 GitHub Release 同步 `latest.json`、macOS / Windows 安装与更新附件，并匿名回读校验。发布 Actions 同步失败时会自动降级为本地补发：先重试 GitHub 权威产物，再用本地产物补发；仍失败只输出 warning 和本地补发命令，不阻塞 GitHub Release。
+**RustFS 资产镜像（更新下载加速）。** `scripts/release-sync-rustfs.mjs` 从 GitHub Release 下载权威产物，生成指向 RustFS 的 `latest.json` 和 `SHA256SUMS`，经 SSH 上传到独立 bucket 并匿名回读校验。`scripts/release-sync-gitee.mjs --manifest-only --no-rewrite` 只把这份清单发布到 Gitee；GitHub Release 仍保留原 `latest.json` 与全部安装包作为兜底。
 
 ## 路线图
 
