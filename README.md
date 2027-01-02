@@ -157,6 +157,12 @@ pnpm mineru:package -- --ensure
 pnpm sidecar:build
 ```
 
+## 发版与更新
+
+`scripts/release.sh <version>` 一条龙：升版本号 → 全量门禁 → 打包签名 → 生成 `latest.json` → 建 GitHub Release → 同步 Gitee 镜像。GitHub 是唯一权威源，更新端点先访问 Gitee 镜像，失败时回退 GitHub。Actions 按 MinerU 依赖与平台 triple 精确缓存 bundle；版本和打包输入不变时直接复用上次归档，只做 manifest、平台和 SHA-256 校验。
+
+**Gitee 镜像（更新下载加速）。** `scripts/release-sync-gitee.mjs` 从 GitHub Release 同步 `latest.json`、macOS / Windows 安装与更新附件，并匿名回读校验。发布 Actions 同步失败时会自动降级为本地补发：先重试 GitHub 权威产物，再用本地产物补发；仍失败只输出 warning 和本地补发命令，不阻塞 GitHub Release。
+
 ## 路线图
 
 - 稳定 macOS 与 Windows 双平台发布、更新和回退链路。

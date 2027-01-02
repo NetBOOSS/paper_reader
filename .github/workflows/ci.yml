@@ -91,17 +91,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Restore MinerU bundle cache
+        id: mineru-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/resources/mineru/bundle.json
+            src-tauri/resources/mineru/python-runtime-*.tar.gz
+            src-tauri/resources/mineru/mineru-models.tar.gz
+          key: mineru-bundle-v1-${{ runner.os }}-x86_64-pc-windows-msvc-${{ hashFiles('src-tauri/resources/mineru/runtime/requirements.txt', 'scripts/mineru-ensure.mjs', 'scripts/mineru-package.mjs') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 26
       - name: Install uv
+        if: ${{ steps.mineru-cache.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: |
           irm https://astral.sh/uv/install.ps1 | iex
           Add-Content -Encoding UTF8 $env:GITHUB_PATH "$env:USERPROFILE\.local\bin"
-      - name: Build portable CPU bundle
+      - name: Validate or build portable CPU bundle
         shell: pwsh
-        run: node scripts/mineru-package.mjs
+        run: node scripts/mineru-package.mjs --ensure
       - name: Verify bundle
         shell: pwsh
         run: |

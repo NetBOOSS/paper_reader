@@ -34,6 +34,15 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Restore MinerU bundle cache
+        id: mineru-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/resources/mineru/bundle.json
+            src-tauri/resources/mineru/python-runtime-*.tar.gz
+            src-tauri/resources/mineru/mineru-models.tar.gz
+          key: mineru-bundle-v1-${{ runner.os }}-${{ env.MACOS_TARGET }}-${{ hashFiles('src-tauri/resources/mineru/runtime/requirements.txt', 'scripts/mineru-ensure.mjs', 'scripts/mineru-package.mjs') }}
       - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
@@ -52,6 +61,7 @@ jobs:
             --allow-build esbuild \
             --allow-build protobufjs
       - name: Install uv
+        if: ${{ steps.mineru-cache.outputs.cache-hit != 'true' }}
         shell: bash
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -152,6 +162,15 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Restore MinerU bundle cache
+        id: mineru-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/resources/mineru/bundle.json
+            src-tauri/resources/mineru/python-runtime-*.tar.gz
+            src-tauri/resources/mineru/mineru-models.tar.gz
+          key: mineru-bundle-v1-${{ runner.os }}-${{ env.WINDOWS_TARGET }}-${{ hashFiles('src-tauri/resources/mineru/runtime/requirements.txt', 'scripts/mineru-ensure.mjs', 'scripts/mineru-package.mjs') }}
       - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
@@ -170,6 +189,7 @@ jobs:
             --allow-build esbuild \
             --allow-build protobufjs
       - name: Install uv
+        if: ${{ steps.mineru-cache.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: |
           irm https://astral.sh/uv/install.ps1 | iex
@@ -342,10 +362,31 @@ jobs:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VERSION=$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version")
-          node scripts/release-sync-gitee.mjs \
+          if node scripts/release-sync-gitee.mjs \
             --tag "v${VERSION}" \
             --repo "$GITEE_REPO" \
             --from-github \
             --notes "docs/releases/v${VERSION}.md" \
-            --keep 2
+            --keep 2; then
+            exit 0
+          fi
+          echo "::warning::Gitee mirror sync failed; automatically falling back to local release assets"
+          DMG=$(find release-assets/macos-darwin-aarch64 -maxdepth 1 -type f -name "${PRODUCT_NAME}_${VERSION}_*.dmg" -print -quit)
+          test -n "$DMG"
+          if node scripts/release-sync-gitee.mjs \
+            --tag "v${VERSION}" \
+            --repo "$GITEE_REPO" \
+            --notes "docs/releases/v${VERSION}.md" \
+            --manifest release-assets/latest.json \
+            --assets \
+              "release-assets/macos-darwin-aarch64/${PRODUCT_NAME}.app.tar.gz" \
+              "release-assets/macos-darwin-aarch64/${PRODUCT_NAME}.app.tar.gz.sig" \
+              "$DMG" \
+              "release-assets/windows-x86_64/${PRODUCT_NAME}_${VERSION}_x64-setup.exe" \
+              "release-assets/windows-x86_64/${PRODUCT_NAME}_${VERSION}_x64-setup.exe.sig" \
+            --keep 2; then
+            exit 0
+          fi
+          echo "::warning::Gitee local re-dispatch failed; GitHub Release v${VERSION} remains authoritative. Run locally: node scripts/release-sync-gitee.mjs --tag v${VERSION} --repo ${GITEE_REPO} --from-github --notes docs/releases/v${VERSION}.md --keep 2"
